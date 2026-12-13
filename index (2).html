@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memória do Oliveira</title>
+<style>
+  :root { --bg:#070b14; --card:#111a2e; --acc:#5ee7ff; --acc2:#b388ff; --txt:#e6edf7; --mut:#7d8aa5; --ok:#5dff9a; --err:#ff5d7a; }
+  * { box-sizing:border-box; -webkit-user-select:none; user-select:none; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at top,#18233d,var(--bg)); color:var(--txt);
+         font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; display:flex; justify-content:center; padding:24px 14px; }
+  #wrap { width:100%; max-width:700px; }
+  h1 { text-align:center; font-weight:300; letter-spacing:3px; color:var(--acc); margin:8px 0 4px; }
+  .sub { text-align:center; color:var(--mut); font-size:14px; margin-bottom:22px; }
+  .card { background:var(--card); border:1px solid #22304f; border-radius:16px; padding:22px; margin-bottom:18px; box-shadow:0 10px 30px rgba(0,0,0,.35); transition:opacity .4s; }
+  .stage-n { font-size:12px; color:var(--acc2); text-transform:uppercase; letter-spacing:2px; }
+  h2 { margin:6px 0 10px; font-size:20px; }
+  p { line-height:1.55; }
+  .trap { font-size:13px; color:#ffcc66; background:#2a2412; border-left:3px solid #ffcc66; padding:8px 10px; border-radius:6px; margin:12px 0; }
+  .src { font-size:12px; color:var(--mut); margin-top:6px; }
+  .row { display:flex; gap:10px; margin-top:12px; }
+  input { flex:1; background:#0d1424; border:1px solid #2b3c63; color:var(--txt); padding:11px 12px; border-radius:10px; font-size:16px; outline:none; }
+  input:focus { border-color:var(--acc); }
+  button { background:linear-gradient(90deg,var(--acc),var(--acc2)); color:#070b14; border:0; border-radius:10px; padding:0 18px; font-weight:700; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--mut); border:1px dashed #33436a; font-weight:400; padding:9px 14px; margin-top:10px; }
+  .hint { display:none; margin-top:10px; font-size:14px; color:var(--mut); }
+  .msg { margin-top:10px; min-height:20px; font-size:14px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  .locked { opacity:.3; pointer-events:none; }
+  .timer { font-size:13px; color:var(--acc); margin-top:6px; font-variant-numeric:tabular-nums; }
+  .timer.alerta { color:var(--err); }
+  button:disabled, input:disabled { opacity:.4; cursor:not-allowed; }
+  .done { border-color:var(--ok); }
+  #final { display:none; }
+  body.shielded #wrap { filter:blur(18px); }
+  @media print { body { display:none !important; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>MEMÓRIA DO OLIVEIRA</h1>
+  <div class="sub">Dois módulos, uma chave final. Cada resposta correta libera a próxima.</div>
+  <div id="stages"></div>
+  <div id="final" class="card done">
+    <div class="stage-n">Conclusão</div>
+    <h2>Memória desbloqueada</h2>
+    <p>Digite seu nome completo para gerar o certificado de conclusão.</p>
+    <div id="tempos" class="src"></div>
+    <div class="row"><input id="nome" maxlength="60" placeholder="nome completo" autocomplete="off"><button onclick="gerarCertificado()">Gerar</button></div>
+    <div id="cert-msg" class="msg"></div>
+    <canvas id="cert" width="1200" height="850" style="display:none;width:100%;margin-top:14px;border-radius:10px"></canvas>
+    <div class="row" id="cert-actions" style="display:none"><button onclick="baixarCertificado()">Baixar imagem (PNG)</button></div>
+    <div class="src">Certificado de conclusão do jogo. Não é diploma, título acadêmico nem avaliação de capacidade.</div>
+  </div>
+</div>
+
+<script>
+  // Respostas em base64 (ofuscação leve; não é segurança real)
+  // Tempo máximo por etapa, em minutos (altere aqui se quiser mais ou menos)
+  const LIMITE_MIN = 10;
+
+  const STAGES = [
+    { mod:"I", tag:"Matemática · π", title:"Dígitos de π",
+      text:"Some os 20 primeiros dígitos decimais de π (π = 3,14159265358979323846…). A parte inteira não entra na soma.",
+      trap:"Pegadinha visível: o 3 da parte inteira fica de fora.",
+      hint:"Dica: os 20 decimais são 1 4 1 5 9 2 6 5 3 5 8 9 7 9 3 2 3 8 4 6.",
+      key:"MTAw" },
+    { mod:"I", tag:"Álgebra · Raiz dupla", title:"Parâmetro k",
+      text:"Encontre todos os valores reais de k para os quais x² + kx + (k + 3) = 0 tem raiz dupla. Some esses valores de k.",
+      trap:"Pegadinha visível: raiz dupla significa Δ = 0, não que a raiz seja zero.",
+      hint:"Dica: Δ = k² − 4(k + 3). Fatore o resultado.",
+      key:"NA==" },
+    { mod:"I", tag:"Combinatória · Harvard", title:"Anagramas de HARVARD",
+      text:"Quantos anagramas distintos existem com as letras da palavra HARVARD?",
+      trap:"Pegadinha visível: o A e o R aparecem duas vezes cada.",
+      hint:"Dica: permutações com repetição. Divida por 2! para cada letra repetida.",
+      key:"MTI2MA==" },
+    { mod:"I", tag:"Química · Concentração", title:"Solução de glicose",
+      text:"Quantos gramas de glicose (C₆H₁₂O₆, M = 180 g/mol) são necessários para preparar 500 mL de solução 0,1 mol/L?",
+      trap:"Pegadinha visível: o volume está em mL, não em litros.",
+      hint:"Dica: n = concentração × volume, com o volume em litros.",
+      key:"OQ==" },
+    { mod:"I", tag:"Química · pH", title:"Base forte diluída",
+      text:"Qual é o pH de uma solução de NaOH 0,001 mol/L a 25 °C? Considere dissociação completa.",
+      trap:"Pegadinha visível: calcule o pOH antes do pH.",
+      hint:"Dica: pOH = −log[OH⁻] e pH + pOH = 14.",
+      key:"MTE=" },
+    { mod:"I", tag:"Astrodinâmica · NASA", title:"Terceira lei de Kepler",
+      text:"Uma sonda orbita um planeta em órbita circular. Se o raio da órbita for multiplicado por 4, por quanto o período será multiplicado? Use T² ∝ r³.",
+      trap:"Pegadinha visível: a resposta não é 4.",
+      hint:"Dica: T² ∝ r³ implica T ∝ r^(3/2).",
+      key:"OA==" },
+    { mod:"I", tag:"Teoria dos números", title:"Divisores",
+      text:"Quantos divisores positivos tem 720?",
+      trap:"Pegadinha visível: fatore 720 antes de contar.",
+      hint:"Dica: 720 = 2⁴ · 3² · 5.",
+      key:"MzA=" },
+    { mod:"I", tag:"Aritmética modular", title:"Último algarismo",
+      text:"Qual é o algarismo das unidades de 7²⁰²⁵?",
+      trap:"Pegadinha visível: os algarismos finais de 7ⁿ se repetem em ciclo.",
+      hint:"Dica: as potências de 7 terminam em 7, 9, 3, 1 e o ciclo tem tamanho 4.",
+      key:"Nw==" },
+    { mod:"I", tag:"Fechamento", title:"Total do Módulo I",
+      text:"Some as oito respostas anteriores do Módulo I. O total fecha o módulo.",
+      trap:"Pegadinha visível: não é concatenação, é soma.",
+      hint:"",
+      key:"MTQyOQ==" },
+
+    { mod:"II", tag:"Constituição de 1988", title:"Congresso Nacional",
+      text:"Quantos deputados federais compõem a Câmara e quantos senadores compõem o Senado? Some os dois números.",
+      trap:"Pegadinha visível: o número de deputados não é fixo na Constituição. Ele é definido por lei complementar, com teto de 513.",
+      hint:"Dica: são 3 senadores por unidade da federação (26 estados + DF = 27 unidades).",
+      src:"Fonte: Constituição Federal de 1988, arts. 45 e 46 (Senado Federal e Câmara dos Deputados).",
+      key:"NTk0" },
+    { mod:"II", tag:"Censo 2022 · IBGE", title:"População brasileira",
+      text:"Qual foi a população do Brasil no Censo 2022, em milhões de habitantes, arredondada para o número inteiro?",
+      trap:"Pegadinha visível: a estimativa de dezembro de 2022 (207,8 milhões) foi revisada para baixo.",
+      hint:"Dica: use o resultado definitivo do Censo, não a estimativa de dezembro de 2022.",
+      src:"Fonte: IBGE, Censo Demográfico 2022, primeiros resultados e publicação definitiva.",
+      key:"MjAz" },
+    { mod:"II", tag:"Censo 2022 · Municípios", title:"Municípios pequenos",
+      text:"O Brasil tem quantos municípios no total? Quantos deles têm até 10 mil habitantes? Calcule quantos municípios têm mais de 10 mil habitantes.",
+      trap:"Pegadinha visível: 2.495 é o número de municípios pequenos, não de habitantes.",
+      hint:"Dica: total de municípios menos os que têm até 10 mil habitantes.",
+      src:"Fonte: IBGE, Censo 2022 (5.570 municípios; 2.495 com até 10 mil habitantes).",
+      key:"MzA3NQ==" },
+    { mod:"II", tag:"Censo 2022 · Regiões", title:"Peso do Sudeste",
+      text:"Segundo o Censo 2022, qual percentual da população brasileira vive na região Sudeste? Multiplique esse percentual por 10 e informe o resultado inteiro.",
+      trap:"Pegadinha visível: informe o percentual × 10, sem vírgula.",
+      hint:"Dica: divida a população do Sudeste (cerca de 84,8 milhões) pela população total do país.",
+      src:"Fonte: IBGE, Censo 2022 (Sudeste com 84,8 milhões de habitantes).",
+      key:"NDE4" },
+    { mod:"II", tag:"Mandatos · Constituição", title:"Duração dos mandatos",
+      text:"Quantos anos dura o mandato de um senador? Quantos anos dura o mandato de um deputado federal? Some os dois valores.",
+      trap:"Pegadinha visível: o mandato do senador é o dobro do mandato do deputado.",
+      hint:"Dica: senadores têm 8 anos (art. 46, §1º). Deputados têm 4 anos de legislatura (art. 44, parágrafo único).",
+      src:"Fonte: Constituição Federal de 1988, arts. 44 e 46.",
+      key:"MTI=" },
+    { mod:"II", tag:"Estatística · Margem de erro", title:"Pesquisa com 1.000 pessoas",
+      text:"Uma amostra aleatória de 1.000 eleitores tem proporção p = 0,5 e confiança de 95% (z = 1,96). Calcule a margem de erro em pontos percentuais, multiplique o resultado por 10 e arredonde para o inteiro mais próximo.",
+      trap:"Pegadinha visível: p = 0,5 é o pior caso, pois maximiza a variância.",
+      hint:"Dica: e = z · √(p(1 − p) / n). Depois converta a proporção em pontos percentuais.",
+      src:"Fórmula padrão de margem de erro para amostra aleatória simples.",
+      key:"MzE=" },
+    { mod:"II", tag:"Combinatória · Comissões", title:"Comissão de 3 senadores",
+      text:"Quantas comissões distintas de 3 senadores podem ser formadas a partir dos 81 senadores? A ordem dos membros não importa.",
+      trap:"Pegadinha visível: a ordem dos membros não importa, então use combinação, não arranjo.",
+      hint:"Dica: C(81, 3) = 81 · 80 · 79 / 3!.",
+      src:"Análise combinatória (combinação simples).",
+      key:"ODUzMjA=" },
+    { mod:"II", tag:"Chave final", title:"Soma total",
+      text:"Some o total do Módulo I (etapa 9) ao total do Módulo II (soma das respostas das etapas 10 a 16).",
+      trap:"Pegadinha visível: o total do Módulo II é a soma dos sete valores, não a média.",
+      hint:"Dica: some primeiro as etapas 10 a 16, depois junte o Módulo I.",
+      key:"OTEwODI=" }
+  ];
+
+  const startT = {};
+  const tempos = {};
+  const expirou = {};
+  const excedida = {};
+  const box = document.getElementById('stages');
+
+  STAGES.forEach((s, i) => {
+    const n = i + 1;
+    const div = document.createElement('div');
+    div.className = 'card' + (n > 1 ? ' locked' : '');
+    div.id = 's' + n;
+    div.innerHTML = `
+      <div class="stage-n">Etapa ${n} · Módulo ${s.mod} · ${s.tag}</div>
+      <h2>${s.title}</h2>
+      <p>${s.text}</p>
+      <div class="trap">${s.trap}</div>
+      ${s.src ? `<div class="src">${s.src}</div>` : ''}
+      <div id="t${n}" class="timer"></div>
+      <div class="row"><input id="a${n}" placeholder="sua resposta" autocomplete="off"><button onclick="check(${n})">OK</button></div>
+      ${s.hint ? `<button class="ghost" onclick="hint(${n})">Ajuda</button><div id="h${n}" class="hint">${s.hint}</div>` : ''}
+      <div id="m${n}" class="msg"></div>`;
+    box.appendChild(div);
+  });
+
+  startT[1] = Date.now();
+  setInterval(atualizarTimers, 1000);
+  atualizarTimers();
+
+  // Atualiza o cronômetro de cada etapa aberta e ainda não resolvida
+  function atualizarTimers() {
+    const agora = Date.now();
+    STAGES.forEach((s, i) => {
+      const n = i + 1;
+      if (!startT[n] || tempos[n] !== undefined || expirou[n]) return;
+      const el = document.getElementById('t' + n);
+      const restante = LIMITE_MIN * 60 - (agora - startT[n]) / 1000;
+      if (restante <= 0) { expirar(n); return; }
+      el.textContent = `Tempo restante: ${fmt(restante)}`;
+      el.classList.toggle('alerta', restante < 60);
+    });
+  }
+
+  // Prazo da etapa acabou: trava a resposta e oferece continuar marcando como excedida
+  function expirar(n) {
+    expirou[n] = true;
+    document.getElementById('a' + n).disabled = true;
+    document.querySelector('#s' + n + ' .row button').disabled = true;
+    const el = document.getElementById('t' + n);
+    el.textContent = 'Tempo esgotado';
+    el.classList.add('alerta');
+    document.getElementById('m' + n).innerHTML =
+      `<span class="err">Tempo de ${LIMITE_MIN} minutos esgotado nesta etapa.</span> ` +
+      `<button class="ghost" onclick="reabrir(${n})">Continuar mesmo assim</button>`;
+  }
+
+  // Reabre a etapa depois do prazo: ela fica marcada como excedida
+  function reabrir(n) {
+    excedida[n] = true;
+    document.getElementById('a' + n).disabled = false;
+    document.querySelector('#s' + n + ' .row button').disabled = false;
+    document.getElementById('m' + n).innerHTML = '<span class="err">Etapa marcada como excedida. Resolva quando puder.</span>';
+  }
+
+  // Formata segundos como mm:ss (ou h:mm:ss)
+  function fmt(seg) {
+    seg = Math.round(seg);
+    const h = Math.floor(seg / 3600);
+    const m = Math.floor((seg % 3600) / 60);
+    const s = seg % 60;
+    const p = v => String(v).padStart(2, '0');
+    return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+  }
+
+  // Lista o tempo de cada etapa e o total na tela final
+  function mostrarTempos() {
+    const total = Object.values(tempos).reduce((a, b) => a + b, 0);
+    const linhas = STAGES.map((s, i) => `Etapa ${i + 1}: ${fmt(tempos[i + 1] || 0)}${excedida[i + 1] ? ' (excedida)' : ''}`);
+    document.getElementById('tempos').innerHTML = linhas.join('<br>') + `<br><b>Tempo total: ${fmt(total)}</b>`;
+  }
+
+  function hint(n) {
+    const el = document.getElementById('h' + n);
+    el.style.display = el.style.display === 'block' ? 'none' : 'block';
+  }
+
+  function check(n) {
+    const input = document.getElementById('a' + n);
+    const msg = document.getElementById('m' + n);
+    const val = input.value.trim().replace(',', '.');
+    const elapsed = (Date.now() - startT[n]) / 1000;
+    if (!val) { msg.innerHTML = '<span class="err">Digite uma resposta.</span>'; return; }
+    if (val !== atob(STAGES[n - 1].key)) { msg.innerHTML = '<span class="err">Não é isso. Revise o cálculo.</span>'; return; }
+    if (elapsed < 15) { msg.innerHTML = '<span class="err">Resposta marcada como suspeita (tempo incompatível com resolução manual). Tente de novo.</span>'; return; }
+    tempos[n] = elapsed;
+    msg.innerHTML = `<span class="ok">Correto! Resolvida em ${fmt(elapsed)}${excedida[n] ? ' (tempo excedido)' : ''}</span>`;
+    document.getElementById('s' + n).classList.add('done');
+    unlock(n + 1);
+  }
+
+  function unlock(n) {
+    if (n > STAGES.length) { mostrarTempos(); document.getElementById('final').style.display = 'block'; return; }
+    const card = document.getElementById('s' + n);
+    card.classList.remove('locked');
+    startT[n] = Date.now();
+    card.scrollIntoView({ behavior:'smooth', block:'center' });
+  }
+
+  // Certificado de conclusão (gerado no navegador, baixado como PNG)
+  function gerarCertificado() {
+    const nome = document.getElementById('nome').value.trim().replace(/\s+/g, ' ');
+    const msg = document.getElementById('cert-msg');
+    if (nome.length < 3 || !/^[\p{L} '.-]+$/u.test(nome)) {
+      msg.innerHTML = '<span class="err">Digite seu nome completo, usando apenas letras.</span>';
+      return;
+    }
+    const totalSeg = Object.values(tempos).reduce((a, b) => a + b, 0);
+    const canvas = document.getElementById('cert');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#0b1220');
+    g.addColorStop(1, '#1a1438');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 6; ctx.strokeRect(40, 40, W - 80, H - 80);
+    ctx.strokeStyle = '#b388ff'; ctx.lineWidth = 2;  ctx.strokeRect(60, 60, W - 120, H - 120);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = '#5ee7ff';
+    ctx.font = '300 56px sans-serif';
+    ctx.fillText('MEMÓRIA DO OLIVEIRA', W / 2, 180);
+
+    ctx.fillStyle = '#e6edf7';
+    ctx.font = '40px serif';
+    ctx.fillText('Certificado de conclusão', W / 2, 270);
+
+    ctx.fillStyle = '#7d8aa5';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Certificamos que', W / 2, 360);
+
+    let size = 76;
+    ctx.font = `bold ${size}px serif`;
+    while (ctx.measureText(nome).width > W - 200 && size > 30) {
+      size -= 2;
+      ctx.font = `bold ${size}px serif`;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(nome, W / 2, 460);
+
+    ctx.fillStyle = '#e6edf7';
+    ctx.font = '28px sans-serif';
+    ctx.fillText(`concluiu todas as ${STAGES.length} etapas do desafio Memória do Oliveira.`, W / 2, 560);
+
+    const data = new Date().toLocaleDateString('pt-BR', { day:'2-digit', month:'long', year:'numeric' });
+    ctx.fillStyle = '#7d8aa5';
+    ctx.font = '24px sans-serif';
+    ctx.fillText(`Tempo total de conclusão: ${fmt(totalSeg)}`, W / 2, 610);
+    ctx.fillText(`Emitido em ${data}`, W / 2, 670);
+    ctx.fillText('Certificado de conclusão de jogo. Não é diploma, título acadêmico nem avaliação de capacidade.', W / 2, 760);
+
+    canvas.style.display = 'block';
+    document.getElementById('cert-actions').style.display = 'flex';
+    msg.innerHTML = '<span class="ok">Certificado gerado. Baixe a imagem abaixo.</span>';
+  }
+
+  function baixarCertificado() {
+    const a = document.createElement('a');
+    a.href = document.getElementById('cert').toDataURL('image/png');
+    a.download = 'certificado-memoria-do-oliveira.png';
+    a.click();
+  }
+
+  // Bloqueio de colar, arrastar e menu (dissuasório)
+  document.addEventListener('paste', e => e.preventDefault());
+  document.addEventListener('drop', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Dissuasão contra captura de tela (pode ser contornada)
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'printscreen' || ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'p' || k === 'u' || (e.shiftKey && ['s','3','4','5'].includes(k))))) {
+      e.preventDefault();
+      if (navigator.clipboard) navigator.clipboard.writeText('').catch(() => {});
+      flashShield();
+    }
+  });
+  function flashShield() {
+    document.body.classList.add('shielded');
+    setTimeout(() => document.body.classList.remove('shielded'), 1500);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) document.body.classList.add('shielded');
+    else setTimeout(() => document.body.classList.remove('shielded'), 600);
+  });
+  window.addEventListener('blur', () => document.body.classList.add('shielded'));
+  window.addEventListener('focus', () => setTimeout(() => document.body.classList.remove('shielded'), 600));
+</script>
+</body>
+</html>
